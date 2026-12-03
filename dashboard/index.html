@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Radar — pre-token protocols ranked by implied launch value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <div class="brand-text">
+      <h1>Token Radar</h1>
+      <p class="brand-sub">pre-token launch board</p>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs" aria-label="Views">
+    <a href="#/board" data-tab="board" class="tab">Board</a>
+    <a href="#/methodology" data-tab="methodology" class="tab">Methodology</a>
+    <a href="#/calibration" data-tab="calibration" class="tab">Calibration</a>
+  </nav>
+  <div class="snapshot-meta" id="snapshot-meta"></div>
+</header>
+
+<main id="main">
+  <section id="view-board" class="view" aria-label="The board">
+    <div class="stats-strip" id="stats-strip"></div>
+    <div class="controls" id="controls">
+      <div class="control-search">
+        <label for="q">Search</label>
+        <input id="q" type="search" placeholder="name, category or chain" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="control">
+        <label for="f-category">Category</label>
+        <select id="f-category"><option value="">all categories</option></select>
+      </div>
+      <div class="control">
+        <label for="f-chain">Chain</label>
+        <select id="f-chain"><option value="">all chains</option></select>
+      </div>
+      <div class="control">
+        <label for="f-grade">Farm grade</label>
+        <select id="f-grade">
+          <option value="">all grades</option>
+          <option value="A">A- and up</option>
+          <option value="B">B- and up</option>
+          <option value="C">C- and up</option>
+        </select>
+      </div>
+      <fieldset class="scope" id="scope">
+        <legend>Scope</legend>
+        <label><input type="radio" name="scope" value="all" checked> all <span class="scope-count" data-scope-count="all"></span></label>
+        <label><input type="radio" name="scope" value="watchlist"> watchlist <span class="scope-count" data-scope-count="watchlist"></span></label>
+        <label><input type="radio" name="scope" value="early"> early <span class="scope-count" data-scope-count="early"></span></label>
+      </fieldset>
+      <div class="shown-count" id="shown-count"></div>
+    </div>
+    <div class="table-wrap">
+      <table id="board-table">
+        <thead id="board-head"></thead>
+        <tbody id="board-body"></tbody>
+      </table>
+    </div>
+    <p class="table-note">Rank is the implied launch value, strongest first. EV/$1k is the expected airdrop yield of one farmed thousand dollars, launch-likelihood weighted — a different question than size, so the two columns often disagree, and that disagreement is the point of the radar. Select any row for the full derivation and the farm plan.</p>
+  </section>
+
+  <section id="view-methodology" class="view" hidden aria-label="Methodology">
+    <article class="doc" id="methodology-doc">
+      <h2>How the radar prices a token that does not exist yet</h2>
+      <p class="doc-lede">Every number on the board is derived from the sealed snapshot's own fields — TVL, the seven-day TVL change, the listing date, the category, the chains, and the market caps of the protocols whose tokens already trade. No protocol name is special-cased anywhere in the model; the only name patterns in the code are the exclusion rules the input's own README defines.</p>
+
+      <h3>1. The implied value</h3>
+      <p>A pre-token protocol is priced like its live peers. The snapshot carries <span data-m="peers_total"></span> protocols whose tokens already trade; for each one the model reads the ratio of market cap to TVL, and fit of <em>ln(mcap)</em> on <em>ln(tvl)</em> across them gives a slope near <strong>0.72</strong>: value grows with TVL, but sub-linearly, so small protocols carry a larger ratio than large ones. Each category contributes its own intercept — the median of <em>ln(mcap) − 0.72 · ln(tvl)</em> over its live peers, shrunk toward the global median with a prior of four phantom peers so a category with one noisy comp stays honest. A category with no live peers at all takes the global intercept.</p>
+      <div class="formula" role="img" aria-label="implied value formula">
+        <span class="f-term f-main">implied value</span><span class="f-eq">=</span>
+        <span class="f-term">tvl<sup>0.72</sup></span><span class="f-op">×</span>
+        <span class="f-term">e<sup>intercept<sub>cat</sub></sup></span><span class="f-op">×</span>
+        <span class="f-term">growth</span><span class="f-op">×</span>
+        <span class="f-term">maturity</span>
+      </div>
+      <p>Versioned child pools (a name ending in a version marker) are excluded from the calibration set, because their market cap belongs to the parent family and would corrupt the ratios. The final ratio of implied value to TVL is bounded to the [0.5%, 300%] range the peer market itself sustains.</p>
+
+      <h3>2. Momentum against the tide</h3>
+      <p>The snapshot's own median seven-day TVL change is the <em>tide</em> — <strong data-m="tide"></strong> in this snapshot, a falling market. A protocol's momentum is its excess over that tide, clamped to [−80, +100] points and applied at half weight: holding flat while the market shed eight points is outperformance and scores a positive multiplier. This keeps the board comparable across regimes: in a week when everything grows, the same absolute growth earns less.</p>
+
+      <h3>3. Maturity — how long it has run with no token</h3>
+      <p>The maturity multiplier ramps from 0.55 to 1.0 over the first 540 days of recorded life (survival is evidence), holds at 1.0 until day 1095, then fades by up to 30% over the following three years: a protocol still tokenless after six years is measurably less likely ever to launch one. A protocol with no recorded listing date is read at 400 days — below the plateau, because uncertainty is not seniority.</p>
+
+      <h3>4. What the board ranks — and what it refuses to</h3>
+      <p>The board covers every protocol on the snapshot's watchlist, then extends the same rules below the $50M floor: pre-token (no market cap, no CoinGecko id, no symbol recorded), no version-marked child pool, no wrapped, staked or staking product, no exchange prefix, and none of the wrapper categories the watchlist itself excludes. It then removes the <strong>phantom children</strong>: protocols at or above the floor that pass every visible rule yet are absent from the watchlist. The watchlist is computed with DefiLlama's parent-protocol record, which the snapshot does not carry — so such an absence is proof of a parent the file cannot show. A child product never launches the token; its parent does. On this snapshot that inference catches <strong data-m="phantom_count"></strong> child products, including several with hundreds of millions in TVL that a naive radar would rank near the top.</p>
+      <p>The rules say it exactly: a protocol on the board <em>records</em> no token. That is a statement about DefiLlama's record, never a promise about the world, and the implied value is this model's claim — not a price, not a prediction, and never investment advice.</p>
+
+      <h3>5. The farm layer</h3>
+      <p>Rank answers <em>what would the token be worth</em>; the farm score answers the farmer's real question — <em>what does one farmed $1,000 expect to yield</em>. The expected value is the implied value times a stated 8% airdrop share of supply, scaled by the share of TVL one $1,000 position commands, weighted by a launch likelihood that reads the protocol's age and its momentum evidence. Strong excess inflow in a falling market is the fingerprint of a live points programme and raises the likelihood; capital flight lowers it. The 0–100 score is log-scaled across the board's own spread, graded A+ down to D.</p>
+      <p>Every farm plan is generated from the protocol's own category, chains, size and age: the core position a farmer would open, sized to the protocol's scale, with the gas class of its execution chain, a weekly cadence, a hold window that lengthens for younger protocols, and the operational rules that keep an airdrop hunter alive — a dedicated wallet, unbroken exposure, claims only through the protocol's own channels, and a planned exit.</p>
+
+      <h3>6. Reproducibility</h3>
+      <p>The board is a pure function of the sealed snapshot's bytes: same input, same output, twice in a row. The dashboard recomputes nothing it cannot show — open any row and every multiplier is printed next to the number it produces, beside the live peers the category's intercept was read from.</p>
+    </article>
+  </section>
+
+  <section id="view-calibration" class="view" hidden aria-label="Calibration">
+    <div class="calib-intro doc">
+      <h2>The peer calibration, in the open</h2>
+      <p class="doc-lede">Each category's intercept is read from the snapshot's own live-token protocols. The bar is the effective ratio of implied value to TVL at a $100M reference size; the count is how many live peers the read is shrunk over. Categories with no bar have no live peers in the snapshot and fall back to the global intercept.</p>
+    </div>
+    <div class="table-wrap">
+      <table id="calib-table">
+        <thead>
+          <tr><th>Category</th><th>Live peers</th><th class="num">Effective ratio @ $100M</th><th class="calib-bar-cell">Share of TVL a token captures</th><th>Strongest peers</th></tr>
+        </thead>
+        <tbody id="calib-body"></tbody>
+      </table>
+    </div>
+    <div class="doc live-intro">
+      <h3>The live-token reality check</h3>
+      <p>The thirty largest tokens the snapshot already prices — what the market paid for the same record the model reads. They are never ranked on the board: the board is for launches still to come.</p>
+    </div>
+    <div class="table-wrap">
+      <table id="live-table">
+        <thead>
+          <tr><th>Protocol</th><th>Category</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">mcap / TVL</th><th class="num">7d</th></tr>
+        </thead>
+        <tbody id="live-body"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div id="detail-overlay" class="overlay" hidden>
+  <div class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <button class="detail-close" id="detail-close" aria-label="Close detail view">×</button>
+    <div id="detail-content"></div>
+  </div>
+</div>
+
+<footer class="footer">
+  <p>Token Radar reads a sealed DefiLlama snapshot and prices tokens that do not exist yet. "Records no token" is a statement about the record, never about the world. Implied values are the model's own claims — not prices, not predictions, never investment advice. Built for make.fun's token-radar-01 bounty; the board regenerates deterministically from the snapshot on every run.</p>
+</footer>
+
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
